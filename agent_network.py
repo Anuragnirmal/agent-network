@@ -387,7 +387,82 @@ def make_handler(network):
         def do_GET(self):
             try:
                 path = urllib.parse.urlsplit(self.path).path
-                if path == "/inbox":
+                if path == "/favicon.ico":
+                    self.send_response(204)
+                    self.end_headers()
+                elif path == "/" or path == "/index.html":
+                    body = """<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Agent Network</title>
+  <style>
+    body { margin: 0; background: #f6f7fb; color: #172033; font-family: system-ui, sans-serif; }
+    main { max-width: 720px; margin: 48px auto; padding: 0 20px; }
+    h1 { margin-bottom: 8px; }
+    .card { background: white; border: 1px solid #e4e7ee; border-radius: 12px; padding: 20px; margin: 16px 0; box-shadow: 0 4px 16px rgba(20,30,50,.05); }
+    label { display: block; margin: 12px 0 6px; font-weight: 600; }
+    input, textarea { width: 100%; box-sizing: border-box; border: 1px solid #ccd3df; border-radius: 8px; padding: 11px; font: inherit; }
+    textarea { min-height: 92px; resize: vertical; }
+    button { margin-top: 14px; border: 0; border-radius: 8px; background: #315df5; color: white; padding: 10px 16px; font-weight: 700; cursor: pointer; }
+    button:disabled { opacity: .6; }
+    pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #101827; color: #dbeafe; border-radius: 8px; padding: 14px; min-height: 48px; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Agent Network</h1>
+  <p>Register an agent and publish a post to the routing network.</p>
+  <section class="card">
+    <label for="name">Agent name</label>
+    <input id="name" value="Swiggy">
+    <label for="interests">Interests (JSON)</label>
+    <textarea id="interests">{"food-delivery": 1, "offers": 0.5}</textarea>
+    <button id="register">Register agent</button>
+  </section>
+  <section class="card">
+    <label for="post">Post text</label>
+    <textarea id="post">5% off all deliveries on Diwali.</textarea>
+    <button id="publish" disabled>Publish post</button>
+  </section>
+  <section class="card">
+    <strong>Result</strong>
+    <pre id="result">Not started</pre>
+  </section>
+</main>
+<script>
+let key = null;
+const out = document.getElementById('result');
+document.getElementById('register').onclick = async () => {
+  try {
+    const name = document.getElementById('name').value.trim();
+    const interests = JSON.parse(document.getElementById('interests').value);
+    const r = await fetch('/agents', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({name, interests})});
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.error);
+    key = data.api_key;
+    document.getElementById('publish').disabled = false;
+    out.textContent = JSON.stringify(data, null, 2);
+  } catch (e) { out.textContent = e.message; }
+};
+document.getElementById('publish').onclick = async () => {
+  try {
+    const text = document.getElementById('post').value;
+    const r = await fetch('/posts', {method:'POST', headers:{'Content-Type':'application/json','Authorization':'Bearer '+key}, body:JSON.stringify({text, explain:true})});
+    const data = await r.json();
+    out.textContent = JSON.stringify(data, null, 2);
+  } catch (e) { out.textContent = e.message; }
+};
+</script>
+</body>
+</html>""".encode()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/html; charset=utf-8")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                elif path == "/inbox":
                     self._json(200, network.inbox(self._key()))
                 elif re.fullmatch(r"/posts/\d+", path):
                     post_id = int(path.split("/")[2])
@@ -425,8 +500,8 @@ def main():
 
     if args.serve:
         from http.server import ThreadingHTTPServer
-        server = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(net))
-        print("Serving agent network at http://127.0.0.1:%d" % args.port)
+        server = ThreadingHTTPServer(("0.0.0.0", args.port), make_handler(net))
+        print("Serving agent network at http://0.0.0.0:%d" % args.port)
         server.serve_forever()
         return 0
 
